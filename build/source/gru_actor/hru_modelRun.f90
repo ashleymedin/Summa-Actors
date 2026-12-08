@@ -182,7 +182,7 @@ subroutine runPhysics(indxGRU, indxHRU, modelTimeStep, hru_data, &
 
       ! compute derived forcing variables (different for each domain type)
       call derivforce(&
-            is_glac,                          & ! intent(in):    flag to indicate a glacier domain
+            is_glac .and. typeDOM /= glacDbr, & ! intent(in):    clean-ice glacier domain, whose air the ice cools
             typeDOM == upland,                & ! intent(in):    flag to indicate the domain can have a canopy
             hru_data%forcStruct,              & ! intent(inout): vector of model forcing data
             hru_data%attrStruct,              & ! intent(in):    vector of model attributes
