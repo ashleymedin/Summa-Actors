@@ -1430,7 +1430,7 @@ subroutine allocateOutputBuffer(indx_gru, num_hru, output_buffer_steps, &
           call allocLocal(id_meta,  summa_struct(1)%idStruct%gru(indx_gru)%hru(iHRU),nSnow,0,nSoil,0,0,err,message)
         case('bvar')
           call alloc_outputStruc(bvar_meta,summa_struct(1)%bvarStruct%gru(indx_gru)%hru(iHRU), &
-                                 nSteps=output_buffer_steps,nSnow=0,nLake=0,nSoil=0,nGlce=0,str_name='bvar',err=err,message=message);
+                                 nSteps=output_buffer_steps,nSnow=0,nLake=0,nSoil=0,nGlce=0,nGlac=gru_struc(indx_gru)%nGlac,str_name='bvar',err=err,message=message);
           call alloc_outputStruc(statBvar_meta(:)%var_info,summa_struct(1)%bvarStat%gru(indx_gru)%hru(iHRU), &
                                  nSteps=output_buffer_steps,nSnow=0,nLake=0,nSoil=0,nGlce=0,str_name='bvar',err=err,message=message);
         end select
@@ -1469,7 +1469,7 @@ subroutine allocateOutputBuffer(indx_gru, num_hru, output_buffer_steps, &
   end do
 end subroutine allocateOutputBuffer
 
-subroutine alloc_outputStruc(metaStruct,dataStruct,nSteps,nSnow,nLake,nSoil,nGlce,str_name,err,message)
+subroutine alloc_outputStruc(metaStruct,dataStruct,nSteps,nSnow,nLake,nSoil,nGlce,nGlac,str_name,err,message)
   USE data_types
   USE actor_data_types
   USE var_lookup,only:iLookINDEX
@@ -1483,6 +1483,7 @@ subroutine alloc_outputStruc(metaStruct,dataStruct,nSteps,nSnow,nLake,nSoil,nGlc
   integer(i4b),intent(in),optional     :: nLake          ! number of lake layers
   integer(i4b),intent(in),optional     :: nSoil          ! number of soil layers
   integer(i4b),intent(in),optional     :: nGlce          ! number of glacier ice layers
+  integer(i4b),intent(in),optional     :: nGlac          ! number of glaciers in the GRU
   character(len=*),intent(in),optional :: str_name    ! name of the structure to allocate
   ! output
   integer(i4b),intent(inout)           :: err            ! error code
@@ -1493,6 +1494,7 @@ subroutine alloc_outputStruc(metaStruct,dataStruct,nSteps,nSnow,nLake,nSoil,nGlc
   integer(i4b)                         :: nVars          ! number of variables in the metadata structure
   integer(i4b)                         :: nLayers        ! total number of layers
   integer(i4b)                         :: nLake_l,nGlce_l ! local copies of the lake/glce layer counts
+  integer(i4b)                         :: nGlac_l        ! local copy of the number of glaciers
   integer(i4b)                         :: iVar
   integer(i4b)                         :: iStat          ! checks if we want this variable
   character(len=256)                   :: cmessage       ! error message of the downwind routine
@@ -1505,6 +1507,7 @@ subroutine alloc_outputStruc(metaStruct,dataStruct,nSteps,nSnow,nLake,nSoil,nGlc
   end if
   nLake_l = 0; if(present(nLake)) nLake_l = nLake
   nGlce_l = 0; if(present(nGlce)) nGlce_l = nGlce
+  nGlac_l = 0; if(present(nGlac)) nGlac_l = nGlac
 
   nVars = size(metaStruct)
   if(present(nSnow) .or. present(nSoil))then
@@ -1627,7 +1630,8 @@ subroutine alloc_outputStruc(metaStruct,dataStruct,nSteps,nSnow,nLake,nSoil,nGlc
             print*, "Already Allocated"; return;
           end if
           allocate(dataStruct%var(iVar)%tim(nSteps), stat=err)
-          call allocateDat_rkind_nSteps(metaStruct,dataStruct,nSnow,nLake_l,nSoil,nGlce_l,nSteps,iVar,err,cmessage)
+          call allocateDat_rkind_nSteps(metaStruct,dataStruct,nSnow,nLake_l,nSoil,nGlce_l,nGlac_l,nSteps,iVar,err,cmessage)
+          if(err/=0)then; message=trim(message)//trim(cmessage); print*,message; return; end if
         end if
       end do
     ! ****************************************************
@@ -1660,7 +1664,7 @@ logical function is_var_desired(metaStruct, iVar)
 
 end function is_var_desired
 
-subroutine allocateDat_rkind_nSteps(metadata,varData,nSnow,nLake,nSoil,nGlce, &
+subroutine allocateDat_rkind_nSteps(metadata,varData,nSnow,nLake,nSoil,nGlce,nGlac, &
   nSteps,iVar,err,message)
   USE data_types
   USE actor_data_types
@@ -1676,6 +1680,7 @@ subroutine allocateDat_rkind_nSteps(metadata,varData,nSnow,nLake,nSoil,nGlce, &
   ! output variables
   type(var_time_dlength),intent(inout) :: varData     ! model variables for a local HRU
   integer(i4b),intent(in)              :: nSnow,nLake,nSoil,nGlce
+  integer(i4b),intent(in)              :: nGlac       ! number of glaciers in the GRU
   integer(i4b),intent(in)              :: nSteps
   integer(i4b),intent(in)              :: iVar
   integer(i4b),intent(inout)           :: err         ! error code
@@ -1703,6 +1708,7 @@ subroutine allocateDat_rkind_nSteps(metadata,varData,nSnow,nLake,nSoil,nGlce, &
       case(iLookVarType%ifcToto); allocate(varData%var(iVar)%tim(iStep)%dat(nLayers+1),stat=err)
       case(iLookVarType%parSoil); allocate(varData%var(iVar)%tim(iStep)%dat(nSoil),stat=err)
       case(iLookVarType%routing); allocate(varData%var(iVar)%tim(iStep)%dat(nTimeDelay),stat=err)
+      case(iLookVarType%glacier); allocate(varData%var(iVar)%tim(iStep)%dat(nGlac),stat=err)
       case(iLookVarType%outstat); allocate(varData%var(iVar)%tim(iStep)%dat(maxvarfreq*2),stat=err)
       case(iLookVarType%unknown); allocate(varData%var(iVar)%tim(iStep)%dat(0),stat=err)
       case default

@@ -889,7 +889,7 @@ subroutine writeRestart(filename,         & ! intent(in): name of restart file
  integer(i4b)                       :: nGlac         ! number of glaciers in the GRU
  integer(i4b)                       :: iHRU,iGRU,iDOM,iVar,i
  integer(i4b),dimension(4)          :: nidx          ! index-var lookup ids
- integer(i4b),dimension(7)          :: ngdx          ! glacier bvar lookup ids
+ integer(i4b),dimension(8)          :: ngdx          ! glacier bvar lookup ids
  integer(i4b)                       :: size_prog     ! ncVarID slots for prog + routing (+ glacier bvars)
  character(len=256)                 :: cmessage      ! downstream error message
  ! --------------------------------------------------------------------------------------------------------
@@ -905,7 +905,7 @@ subroutine writeRestart(filename,         & ! intent(in): name of restart file
  if(maxGlaciers > 0)then
    ngdx = (/iLookBVAR%basin__GlacierStorage, iLookBVAR%updateJulDay, iLookBVAR%glacierAblArea, &
             iLookBVAR%glacierAccArea, iLookBVAR%glacIceRunoffFuture, iLookBVAR%glacSnowRunoffFuture, &
-            iLookBVAR%glacFirnRunoffFuture/)
+            iLookBVAR%glacFirnRunoffFuture, iLookBVAR%basin__AreaWaterDebt/)
    size_prog = size_prog + size(ngdx)
  endif
  allocate(ncVarID(size_prog))
@@ -1064,7 +1064,7 @@ subroutine writeRestart(filename,         & ! intent(in): name of restart file
       iVar = ngdx(i)
       select case(bvar_meta(iVar)%varType)
        case(iLookVarType%scalarv); err=nf90_put_var(ncid,ncVarID(nProgVars+1+i),(/bvar_data%gru(iGRU)%hru(1)%var(iVar)%tim(checkpoint)%dat/),start=(/iGRU,1/),count=(/1,nScalar/))
-       case default;               err=nf90_put_var(ncid,ncVarID(nProgVars+1+i),(/bvar_data%gru(iGRU)%hru(1)%var(iVar)%tim(checkpoint)%dat/),start=(/iGRU,1/),count=(/1,max(nGlac,1)/))
+       case default;               err=nf90_put_var(ncid,ncVarID(nProgVars+1+i),(/bvar_data%gru(iGRU)%hru(1)%var(iVar)%tim(checkpoint)%dat/),start=(/iGRU,1/),count=(/1,nGlac/))
       end select
       if(err/=0)then; message=trim(message)//'writing '//trim(bvar_meta(iVar)%varName); call netcdf_err(err,message); return; endif
     end do

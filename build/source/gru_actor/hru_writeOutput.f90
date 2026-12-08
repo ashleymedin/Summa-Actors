@@ -7,6 +7,7 @@ USE globalData,only:maxLayers           ! maximum number of layers
 USE globalData,only:nTimeDelay          ! number of timesteps in the time delay histogram
 USE globalData,only:nSpecBand           ! maximum number of spectral bands
 USE globalData,only:allowRoutingOutput  ! flag to allow routing variable output
+USE globalData,only:maxGlaciers         ! maximum number of glaciers in a GRU
 
 USE data_types,only:&
                     var_i,            & ! x%var(:)            (i4b)
@@ -314,6 +315,9 @@ subroutine hru_writeRestart(&
   integer(i4b)                     :: iDat
   integer(i4b)                     :: iDOM
   integer(i4b)                     :: checkPoint
+  integer(i4b),parameter           :: rstBvar(8) = (/iLookBVAR%basin__GlacierStorage, iLookBVAR%updateJulDay, iLookBVAR%glacierAblArea, &
+                                                     iLookBVAR%glacierAccArea, iLookBVAR%glacIceRunoffFuture, iLookBVAR%glacSnowRunoffFuture, &
+                                                     iLookBVAR%glacFirnRunoffFuture, iLookBVAR%basin__AreaWaterDebt/) ! as fileAccess_writeOutput writes them
   
   ! convert the C pointers to Fortran pointers
   ! call c_f_pointer(handle_hru_data, hru_data)
@@ -346,6 +350,12 @@ subroutine hru_writeRestart(&
 
   ! write basin var (GRU level)
   summa_struct(1)%bvarStruct%gru(indxGRU)%hru(indxHRU)%var(iLookBVAR%routingRunoffFuture)%tim(checkPoint)%dat(:) = hru_data%bvarstruct%var(iLookBVAR%routingRunoffFuture)%dat(:)
+  ! glacier and area-change basin vars the restart writes when there are glaciers
+  if(maxGlaciers > 0)then
+    do iVar = 1, size(rstBvar)
+      summa_struct(1)%bvarStruct%gru(indxGRU)%hru(indxHRU)%var(rstBvar(iVar))%tim(checkPoint)%dat(:) = hru_data%bvarstruct%var(rstBvar(iVar))%dat(:)
+    end do
+  endif
 
 end subroutine hru_writeRestart
 
