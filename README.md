@@ -134,7 +134,7 @@ Usage: summa_actors -m master_file [-g startGRU countGRU] [-c config_file] [-b b
   Unimplemented Options:
     -n, --newFile         Define frequency [noNewFiles,newFileEveryOct1] of new output files
     -h, --hru             Run a single HRU with index of iHRU
-    -r, --restart         Define frequency [y,m,d,e,never] to write restart files
+    -r, --restart         Write restart files each year, month or day start, at the end of the run, or never [y,m,d,e,never]
     -p, --progress        Define frequency [m,d,h,never] to print progress
     -v, --version         Display version information of the current build
 ```

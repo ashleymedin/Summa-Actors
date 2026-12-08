@@ -28,7 +28,7 @@ const std::string command_line_help = "SUMMA-Actors is in active development and
     "\nUnimplemented Options: \n"
     "\t-n, --newFile         Define frequency [noNewFiles,newFileEveryOct1] of new output files\n"
     "\t-h, --hru             Run a single HRU with index of iHRU\n"
-    "\t-r, --restart         Define frequency [y,m,d,e,never] to write restart files\n"
+    "\t-r, --restart         Write restart files each year, month or day start, at the end of the run, or never [y,m,d,e,never]\n"
     "\t-p, --progress        Define frequency [m,d,h,never] to print progress\n"
     "\t-v, --version         Display version information of the current build\n";
 
