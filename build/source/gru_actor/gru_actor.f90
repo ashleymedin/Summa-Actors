@@ -14,6 +14,7 @@ public::setTimeZoneOffsetGRU_fortran
 public::readGRUForcing_fortran
 public::runGRU_fortran
 public::writeGRUOutput_fortran
+public::f_saveRestartGrid
 public::f_resetGruStrucNSnow
 private::setupGRU
 private::allocateOutputBuffer
@@ -1326,10 +1327,30 @@ subroutine writeGRUOutput_fortran(indx_gru, timestep, outputstep, &
 
 end subroutine writeGRUOutput_fortran
 
+! keep the GRU's glacier grids for the restart of this timestep, in the slot hru_writeRestart filled
+subroutine f_saveRestartGrid(indx_gru, timestep, handle_gru_data) bind(C, name="f_saveRestartGrid")
+  USE actor_data_types,only:gru_type
+  USE output_buffer,only:summa_struct,gridRestart
+  implicit none
+  integer(c_int), intent(in)       :: indx_gru
+  integer(c_int), intent(in)       :: timestep
+  type(c_ptr),    intent(in),value :: handle_gru_data
+  type(gru_type),pointer           :: gru_data
+  integer(i4b)                     :: checkPoint
+  call c_f_pointer(handle_gru_data, gru_data)
+  if (.not. associated(gru_data%gridStruct)) return
+  if (.not. allocated(gru_data%gridStruct%grid)) return
+  if (size(gru_data%gridStruct%grid) == 0) return
+  checkPoint = mod(timestep, summa_struct(1)%nTimeSteps)
+  if (checkPoint == 0) checkPoint = summa_struct(1)%nTimeSteps
+  gridRestart(indx_gru)%tim(checkPoint) = gru_data%gridStruct
+end subroutine f_saveRestartGrid
+
 ! Local Subroutines
 subroutine allocateOutputBuffer(indx_gru, num_hru, output_buffer_steps, &
     err, message)
   USE output_buffer,only:summa_struct
+  USE output_buffer,only:gridRestart
   USE globalData,only:structInfo                                ! information on the data structures
   USE allocspace_module,only:allocLocal                         ! module to allocate space for global data structures
   USE globalData,only:gru_struc                                 ! information on the GRUs
@@ -1388,6 +1409,8 @@ subroutine allocateOutputBuffer(indx_gru, num_hru, output_buffer_steps, &
   allocate(summa_struct(1)%fluxStruct%gru(indx_gru)%hru(num_hru))
   ! Basin-Average structures
   allocate(summa_struct(1)%bvarStruct%gru(indx_gru)%hru(num_hru))
+  ! glacier grids at restart checkpoints, one slot per output-buffer step
+  if (.not. allocated(gridRestart(indx_gru)%tim)) allocate(gridRestart(indx_gru)%tim(output_buffer_steps))
   ! Finalize Stats for writing
   allocate(summa_struct(1)%finalizeStats%gru(indx_gru)%hru(num_hru))
   allocate(summa_struct(1)%dparStruct%gru(indx_gru)%hru(num_hru))

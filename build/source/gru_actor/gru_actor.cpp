@@ -134,11 +134,16 @@ behavior GruActor::async_mode() {
           return;
         }
 
-        if (timestep_ == 1) {
-          start_time.y = y;
-          start_time.m = m;
-          start_time.d = d;
-          start_time.h = h;
+        current_time.y = y;
+        current_time.m = m;
+        current_time.d = d;
+        current_time.h = h;
+
+        // checked before the end-of-run break, so the last step can write one
+        if (isCheckpoint(timestep_)) {
+          f_saveRestartGrid(job_index_, timestep_, gru_data_.get());
+          self_->mail(write_restart_v, job_index_, timestep_, output_step_, current_time.y, current_time.m, current_time.d, current_time.h)
+            .send(file_access_actor_);
         }
 
         timestep_++;
@@ -148,16 +153,6 @@ behavior GruActor::async_mode() {
         if (timestep_ > num_steps_) {
           self_->mail(done_hru_v).send(self_);
           break;
-        }
-        current_time.y = y;
-        current_time.m = m;
-        current_time.d = d;
-        current_time.h = h;
-
-        if (isCheckpoint()) {
-          self_->mail(write_restart_v, job_index_, timestep_, output_step_, current_time.y, current_time.m, current_time.d, current_time.h)
-            .send(file_access_actor_);
-
         }
       }
       // Our output structure is full
@@ -208,18 +203,11 @@ behavior GruActor::data_assimilation_mode() {
       std::fill(message.get(), message.get() + 256, '\0'); // Clear message
       writeGRUOutput_fortran(job_index_, time_step, output_step, 
                              gru_data_.get(), err, &message, current_time.y, current_time.m, current_time.d, current_time.h);
-                             if (start_time.y == -1 && start_time.m == -1 && start_time.d == -1 && start_time.h == -1) {
-                              start_time.y = current_time.y;
-                              start_time.m = current_time.m;
-                              start_time.d = current_time.d;
-                              start_time.h = current_time.h;
-                            }
-                    
-                            if (isCheckpoint()) {
-                              self_->mail(write_restart_da_v, job_index_, timestep_, output_step_, current_time.y, current_time.m, current_time.d, current_time.h)
-                                .send(file_access_actor_);
-                    
-                            }
+      if (isCheckpoint(time_step)) {
+        f_saveRestartGrid(job_index_, time_step, gru_data_.get());
+        self_->mail(write_restart_da_v, job_index_, time_step, output_step, current_time.y, current_time.m, current_time.d, current_time.h)
+          .send(file_access_actor_);
+      }
                     
       self_->mail(done_update_v).send(parent_);
     }
@@ -227,42 +215,22 @@ behavior GruActor::data_assimilation_mode() {
 }
 
 
-bool GruActor::isCheckpoint() {
-  
+// Restart after this step, as SUMMA's summa_alarms: calendar year, month or day starts, or the last step
+bool GruActor::isCheckpoint(int step) {
   switch(restart_){
-    case RESTART_NEVER: // restart not enabled
-      break;
-    case RESTART_EVERY: // every timestep
-      return true;
-    case RESTART_DAILY: // daily
-      if (start_time.h == current_time.h){
-          return true;
-      }
-      break;
-    case RESTART_MONTHLY: // monthly
-      if (start_time.d == current_time.d &&
-          start_time.h == current_time.h){
-        return true;
-      }    
-      break;   
-    case RESTART_YEARLY: // yearly
-      if (start_time.m == current_time.m &&
-          start_time.d == current_time.d &&
-          start_time.h == current_time.h){
-        return true;
-      }
-      break;
+    case RESTART_END:     return step == num_steps_;
+    case RESTART_DAILY:   return current_time.h == 0;
+    case RESTART_MONTHLY: return current_time.d == 1 && current_time.h == 0;
+    case RESTART_YEARLY:  return current_time.m == 1 && current_time.d == 1 && current_time.h == 0;
   }
   return false;
 }
 
 int GruActor::parse_restart(std::string restart) {
-  if (restart == "never") return RESTART_NEVER;
-  if (restart == "e") return RESTART_EVERY;
-  if (restart == "d") return RESTART_DAILY;
-  if (restart == "m") return RESTART_MONTHLY;
-  if (restart == "y") return RESTART_YEARLY;
-  // self_->println("Unknown restart value {}, assuming never", restart);
+  if (restart == "e" || restart == "end")   return RESTART_END;
+  if (restart == "d" || restart == "day")   return RESTART_DAILY;
+  if (restart == "m" || restart == "month") return RESTART_MONTHLY;
+  if (restart == "y" || restart == "year")  return RESTART_YEARLY;
   return RESTART_NEVER;
 }
 

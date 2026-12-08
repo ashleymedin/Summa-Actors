@@ -162,8 +162,8 @@ class OutputBuffer {
     int findPartitionIndex(int index);
     int getPartitionStart(int index);
     int getPartitionEnd(int index);
-    int writeRestart(int start_gru, int num_gru, int checkpoint, int year, 
-      int month, int day, int hour);
+    int writeRestart(int start_gru, int num_gru, int indx_gru, int timestep,
+      int year, int month, int day, int hour);
     
 
 

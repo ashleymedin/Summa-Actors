@@ -8,12 +8,13 @@
 #include <vector>
 
 #define RESTART_NEVER 0
-#define RESTART_EVERY 1
+#define RESTART_END 1
 #define RESTART_DAILY 2
 #define RESTART_MONTHLY 3
 #define RESTART_YEARLY 4
 
 extern "C" {
+  void f_saveRestartGrid(int& index_gru, int& timestep, void* gru_data);
   void f_getStartForcingFile(int& iFile);
   void f_getNumHruInGru(int& index_gru, int& num_hru);
   void f_resetGruStrucNSnow(int& index_gru);
@@ -85,7 +86,6 @@ class GruActor {
 
   bool data_assimilation_mode_ = false;             
   Date current_time = {0,0,0,0};
-  Date start_time = {-1,-1,-1,-1};
 
   public:
     GruActor(caf::event_based_actor* self, int netcdf_index, int job_index, 
@@ -106,6 +106,6 @@ class GruActor {
     void deserializeGRU(std::vector<HRU>& hrus);
 
     void handleErr(int err, std::unique_ptr<char[]>& message);
-    bool isCheckpoint();
+    bool isCheckpoint(int step);
     int parse_restart(std::string restart);
 };

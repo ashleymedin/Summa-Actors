@@ -16,8 +16,8 @@ extern "C" {
   void f_getNumTimeSteps(int& num_timesteps);
 
   void writeRestart_fortran(void* handle_ncid, int& start_gru, int& max_gru, 
-                            int& timestep, int& year, int& month, int& day, 
-                            int& hour, int& err); 
+                            int& indx_gru, int& timestep, int& year, int& month,
+                            int& day, int& hour, int& err); 
 
 }
 

@@ -225,7 +225,7 @@ end subroutine writeOutput_fortran
 ! **********************************************************************************************************
 ! public subroutine writeRestart_fortran: write restart data to the output structure
 ! **********************************************************************************************************
-subroutine writeRestart_fortran(handle_ncid,  start_gru, num_gru, checkpoint, year, month, day, hour, err) bind(C, name="writeRestart_fortran")
+subroutine writeRestart_fortran(handle_ncid, start_gru, num_gru, indx_gru, timestep, year, month, day, hour, err) bind(C, name="writeRestart_fortran")
   USE var_lookup,only:maxvarFreq                               ! # of available output frequencies
   USE globalData,only:structInfo
   USE globalData,only:bvarChild_map,forcChild_map,progChild_map,diagChild_map,fluxChild_map,indxChild_map             ! index of the child data structure: stats bvar
@@ -238,7 +238,8 @@ subroutine writeRestart_fortran(handle_ncid,  start_gru, num_gru, checkpoint, ye
   type(c_ptr),intent(in), value        :: handle_ncid       ! ncid of the output file
   integer(c_int),intent(in)            :: start_gru         ! index of GRU we are currently writing for
   integer(c_int),intent(in)            :: num_gru           ! index of GRU we are currently writing for
-  integer(c_int),intent(in)            :: checkpoint        ! slowest timestep of all grus in job
+  integer(c_int),intent(in)            :: indx_gru          ! job index of the GRU that reached the checkpoint
+  integer(c_int),intent(in)            :: timestep          ! timestep that GRU just finished
   integer(c_int),intent(in)            :: year 
   integer(c_int),intent(in)            :: month
   integer(c_int),intent(in)            :: day
@@ -260,6 +261,7 @@ subroutine writeRestart_fortran(handle_ncid,  start_gru, num_gru, checkpoint, ye
   integer(i4b)                         :: restart_flag
   integer(i4b)                         :: iStruct
   integer(i4b)                         :: numGRU
+  integer(i4b)                         :: checkpoint        ! output-buffer slot holding that timestep, as hru_writeRestart fills it
   
   ! Change the C pointer to a fortran pointer
   call c_f_pointer(handle_ncid, ncid)
@@ -279,8 +281,11 @@ subroutine writeRestart_fortran(handle_ncid,  start_gru, num_gru, checkpoint, ye
       restartFile= trim(STATE_PATH)//trim(OUTPUT_PREFIX)//'_restart_'//trim(timeString)//"_G"//trim(output_fileSuffix)//'.nc'
     endif
 
+    checkpoint = mod(timestep, summa_struct(1)%nTimeSteps)
+    if (checkpoint == 0) checkpoint = summa_struct(1)%nTimeSteps
     call writeRestart(restartFile,                   &  ! filename
-                      num_gru,                       &  ! nHRU
+                      num_gru,                       &  ! nGRU in the batch
+                      indx_gru,                      &  ! GRU to write
                       checkpoint,                    &  ! checkpoint
                       prog_meta,                     &  ! prog_meta
                       summa_struct(1)%progStruct,    &  ! prog_data
@@ -839,6 +844,7 @@ end subroutine writeTime
 ! *********************************************************************************************************
 subroutine writeRestart(filename,         & ! intent(in): name of restart file
                          nGRU,             & ! intent(in): number of GRUs in this batch
+                         indxGRU,          & ! intent(in): GRU to write
                          checkpoint,       & ! intent(in): output-buffer slice to write
                          prog_meta,        & ! intent(in): prognostics metadata
                          prog_data,        & ! intent(in): prognostics data (per gru/hru/dom, time-buffered)
@@ -856,11 +862,17 @@ subroutine writeRestart(filename,         & ! intent(in): name of restart file
  USE globalData,only:maxDOM                 ! maximum number of domains in any HRU
  USE globalData,only:maxGlaciers            ! maximum number of glaciers in any GRU
  USE netcdf_util_module,only:nc_file_close  ! close netcdf file
+ USE def_output_module,only:write_id_info,write_gridid_info ! gru/hru/dom/glac and grid ids, as SUMMA writes them
+ USE globalData,only:grid_meta              ! grid metadata
+ USE globalData,only:maxGrid,maxGridX,maxGridY ! maximum number and size of glacier grids
+ USE var_lookup,only:iLookGRID              ! named variables for grid elements
+ USE output_buffer,only:gridRestart         ! glacier grids at restart checkpoints
 
  implicit none
  ! input
  character(len=256),intent(in)               :: filename      ! name of the restart file
  integer(i4b),intent(in)                     :: nGRU          ! number of GRUs in this batch
+ integer(i4b),intent(in)                     :: indxGRU       ! GRU to write
  integer(i4b),intent(in)                     :: checkpoint    ! output-buffer slice to write
  type(var_info),intent(in)                   :: prog_meta(:)  ! prognostic variable metadata
  type(gru_hru_dom_time_doubleVec),intent(in) :: prog_data     ! prognostic vars
@@ -873,9 +885,6 @@ subroutine writeRestart(filename,         & ! intent(in): name of restart file
  ! local variables
  integer(i4b)                       :: ncid          ! netcdf file id
  integer(i4b),allocatable           :: ncVarID(:)    ! netcdf variable id (prog + routing + optional glacier bvars)
- integer(i4b)                       :: ncDomTypeID   ! domType variable id
- integer(i4b)                       :: ncGruIdID     ! gruId variable id
- integer(i4b)                       :: ncHruIdID     ! hruId variable id
  integer(i4b)                       :: ncIdxID(4)    ! nSnow/nLake/nSoil/nGlce variable ids
  integer(i4b)                       :: nSnow,nLake,nSoil,nGlce,nLayers
  integer(i4b),parameter             :: nScalar=1     ! size of a scalar
@@ -888,6 +897,11 @@ subroutine writeRestart(filename,         & ! intent(in): name of restart file
  integer(i4b)                       :: hruFileDim    ! length of the hru dimension
  integer(i4b)                       :: nGlac         ! number of glaciers in the GRU
  integer(i4b)                       :: iHRU,iGRU,iDOM,iVar,i
+ logical(lgt)                       :: fexist        ! the restart file was created by an earlier GRU
+ integer(i4b),dimension(2)          :: ngrd          ! grid variables in the restart
+ integer(i4b)                       :: ncGridID(2)   ! their netcdf ids
+ integer(i4b)                       :: gridDimID,xDimID,yDimID
+ integer(i4b)                       :: iGrid,nx,ny
  integer(i4b),dimension(4)          :: nidx          ! index-var lookup ids
  integer(i4b),dimension(8)          :: ngdx          ! glacier bvar lookup ids
  integer(i4b)                       :: size_prog     ! ncVarID slots for prog + routing (+ glacier bvars)
@@ -910,7 +924,11 @@ subroutine writeRestart(filename,         & ! intent(in): name of restart file
  endif
  allocate(ncVarID(size_prog))
 
- ! create file
+ ngrd = (/iLookGRID%surface_elev, iLookGRID%debris_thick/)
+
+ ! the first GRU to reach this checkpoint creates the file for the batch; each GRU then writes its own slice
+ inquire(file=trim(filename),exist=fexist)
+ if(.not.fexist)then
  err = nf90_create(trim(filename),NF90_NETCDF4,ncid)
  message='iCreate[create]'; call netcdf_err(err,message); if(err/=0)return
 
@@ -937,11 +955,6 @@ subroutine writeRestart(filename,         & ! intent(in): name of restart file
  if(maxGlceLayers>0) err = nf90_def_dim(ncid,'midGlce',maxGlceLayers  ,midGlceDimID); message='iCreate[midGlce]'; call netcdf_err(err,message); if(err/=0)return
  if(maxGlceLayers>0) err = nf90_def_dim(ncid,'ifcGlce',maxGlceLayers+1,ifcGlceDimID); message='iCreate[ifcGlce]'; call netcdf_err(err,message); if(err/=0)return
  err=0; message='writeRestart/'
-
- ! define id / type variables read by read_icond
- err = nf90_def_var(ncid,'gruId'  ,nf90_int64,(/gruDimID/)          ,ncGruIdID);   message='iCreate[gruId]'  ; call netcdf_err(err,message); if(err/=0)return
- err = nf90_def_var(ncid,'hruId'  ,nf90_int64,(/hruDimID/)          ,ncHruIdID);   message='iCreate[hruId]'  ; call netcdf_err(err,message); if(err/=0)return
- err = nf90_def_var(ncid,'domType',nf90_int  ,(/domDimID,hruDimID/) ,ncDomTypeID); message='iCreate[domType]'; call netcdf_err(err,message); if(err/=0)return
 
  ! define prognostic variables, shaped (dom,hru,<layer>)
  do iVar = 1,nProgVars
@@ -996,27 +1009,61 @@ subroutine writeRestart(filename,         & ! intent(in): name of restart file
    err = nf90_put_att(ncid,ncIdxID(i),'units'    ,trim(indx_meta(iVar)%varunit)); call netcdf_err(err,message)
  end do
 
+ ! glacier grids (gru,grid,xgrid,ygrid), as SUMMA's writeRestartGrid
+ if(maxGlaciers > 0)then
+   err = nf90_def_dim(ncid,'grid' ,maxGrid ,gridDimID); message='iCreate[grid]' ; call netcdf_err(err,message); if(err/=0)return
+   err = nf90_def_dim(ncid,'xgrid',maxGridX,xDimID);    message='iCreate[xgrid]'; call netcdf_err(err,message); if(err/=0)return
+   err = nf90_def_dim(ncid,'ygrid',maxGridY,yDimID);    message='iCreate[ygrid]'; call netcdf_err(err,message); if(err/=0)return
+   do i = 1,size(ngrd)
+     err = nf90_def_var(ncid,trim(grid_meta(ngrd(i))%varName),nf90_double,(/gruDimID,gridDimID,xDimID,yDimID/),ncGridID(i))
+     message='iCreate['//trim(grid_meta(ngrd(i))%varName)//']'; call netcdf_err(err,message); if(err/=0)return
+     err = nf90_put_att(ncid,ncGridID(i),'long_name',trim(grid_meta(ngrd(i))%vardesc)); call netcdf_err(err,message)
+     err = nf90_put_att(ncid,ncGridID(i),'units',trim(grid_meta(ngrd(i))%varunit));     call netcdf_err(err,message)
+   end do
+   message='writeRestart/'
+ endif
+
  err = nf90_enddef(ncid); call netcdf_err(err,message); if (err/=0) return
 
- ! ----- write data -----
- cHRU = 0
- do iGRU = 1,nGRU
+ ! identities of every GRU, HRU, domain, glacier and grid in the batch, so read_icond matches by id
+ call write_id_info(ncid, gruDimID, hruDimID, domDimID, nglDimID, err, cmessage)
+ if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
+ if(maxGlaciers > 0)then
+   call write_gridid_info(ncid, gruDimID, gridDimID, err, cmessage)
+   if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
+ endif
+ call nc_file_close(ncid,err,cmessage)
+ if(err/=0)then; message=trim(message)//trim(cmessage); return; end if
+ endif
 
-  ! gru identity (so read_icond can match this GRU by id regardless of file position)
-  err = nf90_put_var(ncid,ncGruIdID,(/gru_struc(iGRU)%gru_id/),start=(/iGRU/))
-  if(err/=0)then; message=trim(message)//'writing gruId'; call netcdf_err(err,message); return; endif
+ ! open the file and find the variables
+ err = nf90_open(trim(filename),nf90_write,ncid)
+ message='writeRestart/open'; call netcdf_err(err,message); if(err/=0)return
+ message='writeRestart/'
+ ncVarID(:) = -1
+ do iVar = 1,nProgVars
+   if (prog_meta(iVar)%varType==iLookVarType%unknown) cycle
+   if (nf90_inq_varid(ncid,trim(prog_meta(iVar)%varName),ncVarID(iVar))/=nf90_noerr) ncVarID(iVar) = -1
+ end do
+ err = nf90_inq_varid(ncid,trim(bvar_meta(iLookBVAR%routingRunoffFuture)%varName),ncVarID(nProgVars+1))
+ if(err/=0)then; message=trim(message)//'finding routingRunoffFuture'; call netcdf_err(err,message); return; endif
+ if(maxGlaciers > 0)then
+   do i=1,size(ngdx)
+     err = nf90_inq_varid(ncid,trim(bvar_meta(ngdx(i))%varName),ncVarID(nProgVars+1+i))
+     if(err/=0)then; message=trim(message)//'finding '//trim(bvar_meta(ngdx(i))%varName); call netcdf_err(err,message); return; endif
+   end do
+ endif
+ do i=1,size(nidx)
+   err = nf90_inq_varid(ncid,trim(indx_meta(nidx(i))%varName),ncIdxID(i))
+   if(err/=0)then; message=trim(message)//'finding '//trim(indx_meta(nidx(i))%varName); call netcdf_err(err,message); return; endif
+ end do
 
+ ! ----- write the state of this GRU -----
+ iGRU = indxGRU
+ cHRU = sum(gru_struc(1:iGRU-1)%hruCount)
   do iHRU = 1,gru_struc(iGRU)%hruCount
    cHRU = cHRU + 1
-
-   ! hru identity
-   err = nf90_put_var(ncid,ncHruIdID,(/gru_struc(iGRU)%hruInfo(iHRU)%hru_id/),start=(/cHRU/))
-   if(err/=0)then; message=trim(message)//'writing hruId'; call netcdf_err(err,message); return; endif
-
    do iDOM = 1,gru_struc(iGRU)%hruInfo(iHRU)%domCount
-
-    err = nf90_put_var(ncid,ncDomTypeID,(/gru_struc(iGRU)%hruInfo(iHRU)%domInfo(iDOM)%dom_type/),start=(/iDOM,cHRU/),count=(/1,1/))
-    if(err/=0)then; message=trim(message)//'writing domType'; call netcdf_err(err,message); return; endif
 
     nSnow = indx_data%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookINDEX%nSnow)%tim(checkpoint)%dat(1)
     nLake = indx_data%gru(iGRU)%hru(iHRU)%dom(iDOM)%var(iLookINDEX%nLake)%tim(checkpoint)%dat(1)
@@ -1070,7 +1117,24 @@ subroutine writeRestart(filename,         & ! intent(in): name of restart file
     end do
   endif
 
- end do  ! iGRU
+ ! glacier grids of this GRU, kept at its checkpoint; freed once written
+ if(maxGlaciers > 0)then
+  if(allocated(gridRestart(iGRU)%tim(checkpoint)%grid))then
+   do i=1,size(ngrd)
+     err = nf90_inq_varid(ncid,trim(grid_meta(ngrd(i))%varName),ncGridID(i))
+     if(err/=0)then; message=trim(message)//'finding '//trim(grid_meta(ngrd(i))%varName); call netcdf_err(err,message); return; endif
+   end do
+   do iGrid = 1,gru_struc(iGRU)%nGrid
+     nx = gru_struc(iGRU)%gridInfo(iGrid)%nx
+     ny = gru_struc(iGRU)%gridInfo(iGrid)%ny
+     do i=1,size(ngrd)
+       err = nf90_put_var(ncid,ncGridID(i),(/gridRestart(iGRU)%tim(checkpoint)%grid(iGrid)%var(ngrd(i))%dat2/),start=(/iGRU,iGrid,1,1/),count=(/1,1,nx,ny/))
+       if(err/=0)then; message=trim(message)//'writing '//trim(grid_meta(ngrd(i))%varName); call netcdf_err(err,message); return; endif
+     end do
+   end do
+   deallocate(gridRestart(iGRU)%tim(checkpoint)%grid)
+  endif
+ endif
 
  call nc_file_close(ncid,err,cmessage)
  if(err/=0)then;message=trim(message)//trim(cmessage);return;end if

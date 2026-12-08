@@ -20,6 +20,11 @@ module output_buffer
 
   type(summa_output_type),allocatable,save,public     :: summa_struct(:)    ! summa_OutputStructure(1)%struc%var(:)%dat(nTimeSteps) 
   type(ilength),allocatable,save,public               :: outputTimeStep(:)  ! timestep in output files
+  ! glacier grids of a GRU at its restart checkpoints, by output-buffer slot; set at a checkpoint, freed once written
+  type :: grid_slots
+    type(grid_double),allocatable :: tim(:)
+  end type grid_slots
+  type(grid_slots),allocatable,save,public            :: gridRestart(:)     ! gridRestart(gru)%tim(slot)%grid(:)%var(:)%dat2(:,:)
 
 
   contains
@@ -375,6 +380,7 @@ subroutine f_allocateOutputBuffer(max_steps, num_gru, err, message_r) &
   if (.not. allocated(summa_struct(1)%dparStruct%gru)) allocate(summa_struct(1)%dparStruct%gru(num_gru))
     ! Glacier grid structure
   if (.not. allocated(summa_struct(1)%gridStruct%gru)) allocate(summa_struct(1)%gridStruct%gru(num_gru))
+  if (.not. allocated(gridRestart)) allocate(gridRestart(num_gru))
   ! Finalize Stats for writing
   if (.not. allocated(summa_struct(1)%finalizeStats%gru)) allocate(summa_struct(1)%finalizeStats%gru(num_gru))
   ! Extras
@@ -409,6 +415,7 @@ subroutine f_deallocateOutputBuffer(handle_ncid) &
   end do
 
   if (allocated(summa_struct)) deallocate(summa_struct)
+  if (allocated(gridRestart)) deallocate(gridRestart)
   deallocate(outputTimeStep)
 end subroutine
 
