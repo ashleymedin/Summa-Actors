@@ -29,7 +29,7 @@ subroutine f_readDimension(start_gru, num_gru, file_gru, file_hru, &
   USE globalData,only:iRunMode                               ! define the current running mode    
   USE globalData,only:iRunModeFull, iRunModeGRU, iRunModeHRU ! define the running modes
   
-  USE summaFileManager,only:SETTINGS_PATH, LOCAL_ATTRIBUTES
+  USE summaFileManager,only:settings_file, LOCAL_ATTRIBUTES
   
   USE netcdf
   USE netcdf_util_module,only:nc_file_open                   ! open netcdf file
@@ -70,7 +70,7 @@ subroutine f_readDimension(start_gru, num_gru, file_gru, file_hru, &
   iRunMode=iRunModeGRU
   checkHRU=integerMissing
 
-  attrFile = trim(SETTINGS_PATH)//trim(LOCAL_ATTRIBUTES)
+  attrFile = settings_file(LOCAL_ATTRIBUTES)
   if (iRunMode /= iRunModeGRU) then
     err = 20
     message = "Error: iRunMode is not set to iRunModeGRU - other modes not supported yet."  
@@ -167,7 +167,7 @@ end subroutine f_setHruCount
 ! Read the glacier-grid dimensions (grid / xgrid / ygrid) and per-GRU gridInfo from the attributes, run serially after f_setHruCount parallel loop
 subroutine f_readGridDimension(start_gru, num_gru, file_gru, err, message_r) &
     bind(C, name="f_readGridDimension")
-  USE summaFileManager,only:SETTINGS_PATH, LOCAL_ATTRIBUTES
+  USE summaFileManager,only:settings_file, LOCAL_ATTRIBUTES
   USE netcdf
   USE netcdf_util_module,only:nc_file_open
   USE netcdf_util_module,only:nc_file_close
@@ -200,7 +200,7 @@ subroutine f_readGridDimension(start_gru, num_gru, file_gru, err, message_r) &
     return
   endif
 
-  attrFile = trim(SETTINGS_PATH)//trim(LOCAL_ATTRIBUTES)
+  attrFile = settings_file(LOCAL_ATTRIBUTES)
   call nc_file_open(trim(attrFile),nf90_noWrite,ncID,err,cmessage)
   if(err/=0)then; message=trim(message)//trim(cmessage); call f_c_string_ptr(trim(message), message_r); return; end if
 
@@ -240,7 +240,7 @@ subroutine f_readIcondNlayers(num_gru, err, message_r)&
   USE globalData,only:indx_meta                     ! metadata structures
   USE globalData,only:maxDOM                        ! maximum number of domains in any HRU (set here for def_output)
 
-  USE summaFileManager,only:SETTINGS_PATH,STATE_PATH,MODEL_INITCOND
+  USE summaFileManager,only:initcond_file
   USE read_icond_module,only:read_icond_nlayers               ! module to read initial condition dimensions
   USE C_interface_module,only:f_c_string_ptr
   implicit none
@@ -263,11 +263,7 @@ subroutine f_readIcondNlayers(num_gru, err, message_r)&
   ! ***     also populates gru_struc(:)%hruInfo(:)%domInfo(:) and returns nDOM
   ! *****************************************************************************
   ! set restart filename and read the number of layers from the initial conditions (restart) file
-  if(STATE_PATH == '') then
-    restartFile = trim(SETTINGS_PATH)//trim(MODEL_INITCOND)
-  else
-    restartFile = trim(STATE_PATH)//trim(MODEL_INITCOND)
-  endif
+  restartFile = initcond_file()
   call read_icond_nlayers(trim(restartFile),num_gru,nDOM,indx_meta,err,message)
   if(err/=0)then; call f_c_string_ptr(trim(message), message_r); return; endif
 

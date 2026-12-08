@@ -44,9 +44,7 @@ USE globalData,only:mpar_meta,bpar_meta ! parameter metadata structures
 
 ! look-up values for the choice of variable in energy equations (BE residual or IDA state variable)
 USE mDecisions_module,only:&
-  closedForm,    &                      ! use temperature with closed form heat capacity
-  enthalpyForm,  &                      ! use enthalpy with soil temperature-enthalpy lookup tables
-  enthalpyFormAN                        ! use enthalpy with soil temperature-enthalpy analytical solution
+  enthalpyForm                          ! use enthalpy with soil temperature-enthalpy lookup tables
 
 ! named variables to define the decisions for snow layers
 USE mDecisions_module,only:&
@@ -102,7 +100,7 @@ contains
  USE globalData,only:startSetup,endSetup                     ! date/time for the start and end of the parameter setup
  USE globalData,only:elapsedSetup                            ! elapsed time for the parameter setup
  ! file paths
- USE summaFileManager,only:SETTINGS_PATH                     ! define path to settings files (e.g., parameters, soil and veg. tables)
+ USE summaFileManager,only:settings_file                     ! path to a settings file named in the file manager
  USE summaFileManager,only:LOCAL_ATTRIBUTES                  ! name of model initial attributes file
  USE summaFileManager,only:LOCALPARAM_INFO,BASINPARAM_INFO   ! files defining the default values and constraints for model parameters
  USE summaFileManager,only:GENPARM,VEGPARM,SOILPARM,MPTABLE  ! files defining the noah tables
@@ -124,7 +122,6 @@ contains
  integer(i4b)                          :: iGRU,iHRU,iDOM     ! looping variables
  integer(i4b)                          :: iGrid             ! grid loop counter
  integer(i4b)                          :: iVar               ! looping variables
- real(rkind)                           :: absEnergyFac       ! multiplier for absolute value of energy state variable (for enthalpy or temperature)
   ! ---------------------------------------------------------------------------------------
  ! associate to elements in the data structure
  summaVars: associate(&
@@ -223,7 +220,7 @@ contains
  ! *****************************************************************************
 
  ! define the attributes file
- attrFile = trim(SETTINGS_PATH)//trim(LOCAL_ATTRIBUTES)
+ attrFile = settings_file(LOCAL_ATTRIBUTES)
 
  ! read local attributes for each HRU (also reads glacier grid dimensions into gru_struc and gridStruct)
  call read_attrb(trim(attrFile),nGRU,attrStruct,typeStruct,idStruct,gridStruct,err,cmessage)
@@ -246,19 +243,11 @@ contains
  ! *****************************************************************************
 
  ! read default values and constraints for model parameters (local column)
- select case(model_decisions(iLookDECISIONS%nrgConserv)%iDecision)
-   case(closedForm) ! ida temperature state variable
-     absEnergyFac = 1.e2_rkind ! energy state variable is 2 orders of magnitude larger than mass state variable
-   case(enthalpyForm, enthalpyFormAN) ! ida enthalpy state variable
-     absEnergyFac = 1.e7_rkind ! energy state variable is 7 orders of magnitude larger than mass state variable
-   case default; err=20; message=trim(message)//'unable to identify option for energy conservation'; return
- end select ! (option for energy conservation)
-
- call read_parameter_defaults(LOCALPARAM_INFO,.TRUE., absEnergyFac,mpar_meta,localParFallback,err,cmessage)
+ call read_parameter_defaults(LOCALPARAM_INFO,.TRUE.,mpar_meta,localParFallback,err,cmessage)
  if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
 
  ! read default values and constraints for model parameters (basin-average)
- call read_parameter_defaults(BASINPARAM_INFO,.FALSE.,absEnergyFac, bpar_meta,basinParFallback,err,cmessage)
+ call read_parameter_defaults(BASINPARAM_INFO,.FALSE.,bpar_meta,basinParFallback,err,cmessage)
  if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
 
  ! *****************************************************************************
@@ -269,14 +258,14 @@ contains
  greenVegFrac_monthly = (/0.01_rkind, 0.02_rkind, 0.03_rkind, 0.07_rkind, 0.50_rkind, 0.90_rkind, 0.95_rkind, 0.96_rkind, 0.65_rkind, 0.24_rkind, 0.11_rkind, 0.02_rkind/)
 
  ! read Noah soil and vegetation tables
- call soil_veg_gen_parm(trim(SETTINGS_PATH)//trim(VEGPARM),                            & ! filename for vegetation table
-                        trim(SETTINGS_PATH)//trim(SOILPARM),                           & ! filename for soils table
-                        trim(SETTINGS_PATH)//trim(GENPARM),                            & ! filename for general table
+ call soil_veg_gen_parm(settings_file(VEGPARM),                                        & ! filename for vegetation table
+                        settings_file(SOILPARM),                                       & ! filename for soils table
+                        settings_file(GENPARM),                                        & ! filename for general table
                         trim(model_decisions(iLookDECISIONS%vegeParTbl)%cDecision),    & ! classification system used for vegetation
                         trim(model_decisions(iLookDECISIONS%soilCatTbl)%cDecision))      ! classification system used for soils
 
  ! read Noah-MP vegetation tables
- call read_mp_veg_parameters(trim(SETTINGS_PATH)//trim(MPTABLE),                       & ! filename for Noah-MP table
+ call read_mp_veg_parameters(settings_file(MPTABLE),                                   & ! filename for Noah-MP table
                              trim(model_decisions(iLookDECISIONS%vegeParTbl)%cDecision)) ! classification system used for vegetation
 
  ! define urban vegetation category
@@ -335,6 +324,7 @@ contains
   if(err/=0)then; message=trim(message)//trim(cmessage); return; endif
   ! glacier runoff and geometry-update variables, overwritten by the restart file if present
   bvarStruct%gru(iGRU)%var(iLookBVAR%glacIceRunoffFuture)%dat  = 0._rkind
+  bvarStruct%gru(iGRU)%var(iLookBVAR%basin__AreaWaterDebt)%dat = 0._rkind
   bvarStruct%gru(iGRU)%var(iLookBVAR%glacSnowRunoffFuture)%dat = 0._rkind
   bvarStruct%gru(iGRU)%var(iLookBVAR%glacFirnRunoffFuture)%dat = 0._rkind
   bvarStruct%gru(iGRU)%var(iLookBVAR%updateJulDay)%dat         = realMissing
