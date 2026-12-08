@@ -205,19 +205,19 @@ behavior JobActor::async_mode() {
       if (triggered_errors.count("canopy_temp_high")) {
         any_known_error = true;
         tol_updated |= tighten_tol(tolerance_settings_.rel_tol_temp_veg_,      MIN_REL_TOL, "rel_tol_temp_veg_");
-        tol_updated |= tighten_tol(tolerance_settings_.abs_tol_temp_veg_,      MIN_ABS_TOL, "abs_tol_temp_veg_");
+        tol_updated |= tighten_tol(tolerance_settings_.abs_tol_temp_veg_,      MIN_ABS_TOL_NRG, "abs_tol_temp_veg_");
         tol_updated |= tighten_tol(tolerance_settings_.rel_tol_temp_cas_,      MIN_REL_TOL, "rel_tol_temp_cas_");
       }
       if (triggered_errors.count("canopy_air_space_temp_high")) {
         any_known_error = true;
         tol_updated |= tighten_tol(tolerance_settings_.rel_tol_temp_cas_,      MIN_REL_TOL, "rel_tol_temp_cas_");
         tol_updated |= tighten_tol(tolerance_settings_.rel_tol_temp_veg_,      MIN_REL_TOL, "rel_tol_temp_veg_");
-        tol_updated |= tighten_tol(tolerance_settings_.abs_tol_temp_cas_,      MIN_ABS_TOL, "abs_tol_temp_cas_");
+        tol_updated |= tighten_tol(tolerance_settings_.abs_tol_temp_cas_,      MIN_ABS_TOL_NRG, "abs_tol_temp_cas_");
       }
       if (triggered_errors.count("layer_water_out_of_bounds")) {
         any_known_error = true;
         tol_updated |= tighten_tol(tolerance_settings_.rel_tol_temp_soil_snow_,MIN_REL_TOL, "rel_tol_temp_soil_snow_");
-        tol_updated |= tighten_tol(tolerance_settings_.abs_tol_temp_soil_snow_,MIN_ABS_TOL, "abs_tol_temp_soil_snow_");
+        tol_updated |= tighten_tol(tolerance_settings_.abs_tol_temp_soil_snow_,MIN_ABS_TOL_NRG, "abs_tol_temp_soil_snow_");
         tol_updated |= tighten_tol(tolerance_settings_.rel_tol_wat_snow_,      MIN_REL_TOL, "rel_tol_wat_snow_");
         tol_updated |= tighten_tol(tolerance_settings_.abs_tol_wat_snow_,      MIN_ABS_TOL, "abs_tol_wat_snow_");
       }
@@ -230,7 +230,7 @@ behavior JobActor::async_mode() {
       if (triggered_errors.count("unreasonable_snow_density")) {
         any_known_error = true;
         tol_updated |= tighten_tol(tolerance_settings_.rel_tol_temp_soil_snow_,MIN_REL_TOL, "rel_tol_temp_soil_snow_");
-        tol_updated |= tighten_tol(tolerance_settings_.abs_tol_temp_soil_snow_,MIN_ABS_TOL, "abs_tol_temp_soil_snow_");
+        tol_updated |= tighten_tol(tolerance_settings_.abs_tol_temp_soil_snow_,MIN_ABS_TOL_NRG, "abs_tol_temp_soil_snow_");
         tol_updated |= tighten_tol(tolerance_settings_.rel_tol_wat_snow_,      MIN_REL_TOL, "rel_tol_wat_snow_");
         tol_updated |= tighten_tol(tolerance_settings_.abs_tol_wat_snow_,      MIN_ABS_TOL, "abs_tol_wat_snow_");
       }
@@ -245,10 +245,10 @@ behavior JobActor::async_mode() {
         tol_updated |= tighten_tol(tolerance_settings_.rel_tol_wat_snow_,      MIN_REL_TOL, "rel_tol_wat_snow_");
         tol_updated |= tighten_tol(tolerance_settings_.rel_tol_matric_,        MIN_REL_TOL, "rel_tol_matric_");
         tol_updated |= tighten_tol(tolerance_settings_.rel_tol_aquifr_,        MIN_REL_TOL, "rel_tol_aquifr_");
-        tol_updated |= tighten_tol(tolerance_settings_.abs_tol_temp_cas_,      MIN_ABS_TOL, "abs_tol_temp_cas_");
-        tol_updated |= tighten_tol(tolerance_settings_.abs_tol_temp_veg_,      MIN_ABS_TOL, "abs_tol_temp_veg_");
+        tol_updated |= tighten_tol(tolerance_settings_.abs_tol_temp_cas_,      MIN_ABS_TOL_NRG, "abs_tol_temp_cas_");
+        tol_updated |= tighten_tol(tolerance_settings_.abs_tol_temp_veg_,      MIN_ABS_TOL_NRG, "abs_tol_temp_veg_");
         tol_updated |= tighten_tol(tolerance_settings_.abs_tol_wat_veg_,       MIN_ABS_TOL, "abs_tol_wat_veg_");
-        tol_updated |= tighten_tol(tolerance_settings_.abs_tol_temp_soil_snow_,MIN_ABS_TOL, "abs_tol_temp_soil_snow_");
+        tol_updated |= tighten_tol(tolerance_settings_.abs_tol_temp_soil_snow_,MIN_ABS_TOL_NRG, "abs_tol_temp_soil_snow_");
         tol_updated |= tighten_tol(tolerance_settings_.abs_tol_wat_snow_,      MIN_ABS_TOL, "abs_tol_wat_snow_");
         tol_updated |= tighten_tol(tolerance_settings_.abs_tol_matric_,        MIN_ABS_TOL, "abs_tol_matric_");
         tol_updated |= tighten_tol(tolerance_settings_.abs_tol_aquifr_,        MIN_ABS_TOL, "abs_tol_aquifr_");

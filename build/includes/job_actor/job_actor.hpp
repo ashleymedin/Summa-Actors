@@ -63,6 +63,7 @@ class JobActor {
   // Lower bounds for clamp during tolerance tightening
   const double MIN_REL_TOL = 1e-6;
   const double MIN_ABS_TOL = 1e-6;
+  const double MIN_ABS_TOL_NRG = 1e-8;  // energy abs tolerances are dimensionless, x 100 K in SUMMA: 1e-6 K
   // Upper bounds for clamp during tolerance loosening (IDA too much work)
   const double MAX_REL_TOL = 1e-3;
   const double MAX_ABS_TOL = 1e-3;
