@@ -63,6 +63,11 @@ class JobActor {
   // Lower bounds for clamp during tolerance tightening
   const double MIN_REL_TOL = 1e-6;
   const double MIN_ABS_TOL = 1e-6;
+  // Upper bounds for clamp during tolerance loosening (IDA too much work)
+  const double MAX_REL_TOL = 1e-3;
+  const double MAX_ABS_TOL = 1e-3;
+  // Direction each tolerance has moved on retries (+1 loosened, -1 tightened); it never reverses
+  std::unordered_map<std::string, int> tol_direction_;
 
   // IDA dt init factor (kept from prior design)
   int  dt_init_factor_ = 1;

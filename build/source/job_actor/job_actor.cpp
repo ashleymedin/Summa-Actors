@@ -142,11 +142,31 @@ behavior JobActor::async_mode() {
       self_->println("Async Mode: Restarting Failed GRUs");
 
 
-      // Helper to tighten a single tolerance toward MIN_*.
+      // Helper to tighten a single tolerance toward MIN_*; one loosened before stays put.
       auto tighten_tol = [&](double& tol, const double& min_tol, const char* name){
+        if (tol_direction_[name] > 0) {
+          self_->println("Kept {} at {}: loosened on an earlier attempt", name, tol);
+          return false;
+        }
         if (tol > min_tol) {
           tol /= 10.0;
+          tol_direction_[name] = -1;
           self_->println("Tightened {} -> {}", name, tol);
+          return true;
+        }
+        return false;
+      };
+
+      // Helper to loosen a single tolerance toward MAX_*; one tightened before stays put.
+      auto loosen_tol = [&](double& tol, const double& max_tol, const char* name){
+        if (tol_direction_[name] < 0) {
+          self_->println("Kept {} at {}: tightened on an earlier attempt", name, tol);
+          return false;
+        }
+        if (tol < max_tol) {
+          tol = std::min(tol * 10.0, max_tol);
+          tol_direction_[name] = 1;
+          self_->println("Loosened {} -> {}", name, tol);
           return true;
         }
         return false;
@@ -161,6 +181,25 @@ behavior JobActor::async_mode() {
 
       bool any_known_error = false;
       bool tol_updated = false;
+
+      // IDA ground through tiny steps: tightening would only make it fail sooner, so loosen everything
+      if (triggered_errors.count("ida_too_much_work")) {
+        any_known_error = true;
+        tol_updated |= loosen_tol(tolerance_settings_.rel_tol_temp_cas_,      MAX_REL_TOL, "rel_tol_temp_cas_");
+        tol_updated |= loosen_tol(tolerance_settings_.rel_tol_temp_veg_,      MAX_REL_TOL, "rel_tol_temp_veg_");
+        tol_updated |= loosen_tol(tolerance_settings_.rel_tol_wat_veg_,       MAX_REL_TOL, "rel_tol_wat_veg_");
+        tol_updated |= loosen_tol(tolerance_settings_.rel_tol_temp_soil_snow_,MAX_REL_TOL, "rel_tol_temp_soil_snow_");
+        tol_updated |= loosen_tol(tolerance_settings_.rel_tol_wat_snow_,      MAX_REL_TOL, "rel_tol_wat_snow_");
+        tol_updated |= loosen_tol(tolerance_settings_.rel_tol_matric_,        MAX_REL_TOL, "rel_tol_matric_");
+        tol_updated |= loosen_tol(tolerance_settings_.rel_tol_aquifr_,        MAX_REL_TOL, "rel_tol_aquifr_");
+        tol_updated |= loosen_tol(tolerance_settings_.abs_tol_temp_cas_,      MAX_ABS_TOL, "abs_tol_temp_cas_");
+        tol_updated |= loosen_tol(tolerance_settings_.abs_tol_temp_veg_,      MAX_ABS_TOL, "abs_tol_temp_veg_");
+        tol_updated |= loosen_tol(tolerance_settings_.abs_tol_wat_veg_,       MAX_ABS_TOL, "abs_tol_wat_veg_");
+        tol_updated |= loosen_tol(tolerance_settings_.abs_tol_temp_soil_snow_,MAX_ABS_TOL, "abs_tol_temp_soil_snow_");
+        tol_updated |= loosen_tol(tolerance_settings_.abs_tol_wat_snow_,      MAX_ABS_TOL, "abs_tol_wat_snow_");
+        tol_updated |= loosen_tol(tolerance_settings_.abs_tol_matric_,        MAX_ABS_TOL, "abs_tol_matric_");
+        tol_updated |= loosen_tol(tolerance_settings_.abs_tol_aquifr_,        MAX_ABS_TOL, "abs_tol_aquifr_");
+      }
 
       // Map specific error strings to targeted tolerance sets
       if (triggered_errors.count("canopy_temp_high")) {
@@ -547,7 +586,10 @@ void JobActor::handleGRUError(int err_code, int job_index, int timestep, std::st
   gru_struc_->incrementNumGruFailed();
 
   // Extract error category for targeted tolerance changes (restored from honours flow)
-  if (err_msg.find("canopy temp high") != std::string::npos) {
+  if (err_msg.find("IDA_TOO_MUCH_WORK") != std::string::npos ||
+      err_msg.find("IDA_MIN_STEP") != std::string::npos) {
+    last_error_type_[job_index] = "ida_too_much_work";
+  } else if (err_msg.find("canopy temp high") != std::string::npos) {
     last_error_type_[job_index] = "canopy_temp_high";
   } else if (err_msg.find("canopy air space temp high") != std::string::npos) {
     last_error_type_[job_index] = "canopy_air_space_temp_high";
