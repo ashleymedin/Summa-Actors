@@ -47,9 +47,8 @@ subroutine f_allocate(num_gru, err, message_r) bind(C, name="f_allocate")
   integer(c_int),       intent(out)       :: err
   type(c_ptr),          intent(out)       :: message_r
   ! local variables
-  integer(i4b)                            :: iStruct,iGRU,iHRU ! looping variables
+  integer(i4b)                            :: iStruct,iGRU      ! looping variables
   integer(i4b)                            :: hruCount          ! number of local hydrologic response units
-  integer(i4b)                            :: domCount          ! number of domains in the current HRU
   character(len=256)                      :: message           ! error message
   character(len=256)                      :: cmessage          ! error message
   ! Start of subroutine
@@ -92,7 +91,6 @@ subroutine f_allocate(num_gru, err, message_r) bind(C, name="f_allocate")
 
      ! run time variables
     computeVegFlux       => init_struc%computeVegFlux      , & ! flag to indicate if we are computing fluxes over vegetation (.false. means veg is buried with snow)
-    dt_init              => init_struc%dt_init             , & ! used to initialize the length of the sub-step for each HRU
     upArea               => init_struc%upArea              , & ! area upslope of each HRU
     
     ! miscellaneous variables
@@ -139,10 +137,10 @@ subroutine f_allocate(num_gru, err, message_r) bind(C, name="f_allocate")
     return
   endif
 
-  ! allocate space for the time step and computeVegFlux flags (recycled for each GRU for subsequent model calls)
-  allocate(dt_init%gru(num_gru),upArea%gru(num_gru),computeVegFlux%gru(num_gru),stat=err)
+  ! allocate space for the upslope area and computeVegFlux flags (recycled for each GRU for subsequent model calls)
+  allocate(upArea%gru(num_gru),computeVegFlux%gru(num_gru),stat=err)
   if(err/=0)then
-    message=trim(message)//'problem allocating space for dt_init, upArea, or computeVegFlux [GRU]'
+    message=trim(message)//'problem allocating space for upArea or computeVegFlux [GRU]'
     call f_c_string_ptr(trim(message), message_r)
     return
   endif
@@ -150,22 +148,13 @@ subroutine f_allocate(num_gru, err, message_r) bind(C, name="f_allocate")
    ! allocate space for the HRUs
   do iGRU=1,num_gru
     hruCount = gru_struc(iGRU)%hruCount  ! gru_struc populated in "read_dimension"
-    allocate(dt_init%gru(iGRU)%hru(hruCount),upArea%gru(iGRU)%hru(hruCount),&
+    allocate(upArea%gru(iGRU)%hru(hruCount),&
              computeVegFlux%gru(iGRU)%hru(hruCount),stat=err)
     if(err/=0)then
-      message='problem allocating space for dt_init, upArea, or computeVegFlux [HRU]'
+      message='problem allocating space for upArea or computeVegFlux [HRU]'
       call f_c_string_ptr(trim(message), message_r)
       return
     endif
-    do iHRU=1,hruCount
-      domCount = gru_struc(iGRU)%hruInfo(iHRU)%domCount
-      allocate(dt_init%gru(iGRU)%hru(iHRU)%dom(domCount),stat=err)
-      if(err/=0)then
-        message='problem allocating space for dt_init [DOM]'
-        call f_c_string_ptr(trim(message), message_r)
-        return
-      endif
-    end do
   end do
 
   nGRU = num_gru

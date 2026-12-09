@@ -26,7 +26,6 @@ USE var_lookup,only:iLookTYPE                               ! look-up values for
 USE var_lookup,only:iLookPARAM                              ! look-up values for local column model parameters
 USE var_lookup,only:iLookID                                   ! look-up values for local column model parameters
 
-USE var_lookup,only:iLookPROG                               ! look-up values for local column model prognostic (state) variables
 USE var_lookup,only:iLookDIAG                               ! look-up values for local column model diagnostic variables
 USE var_lookup,only:iLookFLUX                               ! look-up values for local column model fluxes
 
@@ -62,7 +61,7 @@ subroutine initHRU(indx_gru, indx_hru, hru_data, err, message)
   ! Dummy Variables
   integer(c_int),intent(in)                  :: indx_gru      ! indx of the parent GRU
   integer(c_int),intent(in)                  :: indx_hru      ! indx of the HRU
-  type(hru_type),intent(inout)               :: hru_data      ! hru data structure (hru_type)  -- inout: dt_init%dom is a live allocatable set up by new_handle_gru_type / initHRU; intent(out) would deallocate it
+  type(hru_type),intent(inout)               :: hru_data      ! hru data structure (hru_type) -- inout: its allocatables are live, intent(out) would deallocate them
   integer(c_int),intent(out)                 :: err  
   character(len=256),intent(out)             :: message       ! error message
   ! Local Variables
@@ -105,7 +104,6 @@ subroutine initHRU(indx_gru, indx_hru, hru_data, err, message)
   associate(domCount => gru_struc(indx_gru)%hruInfo(indx_hru)%domCount)
 
   ! allocate the per-domain containers (contents allocated in the domain loop below)
-  allocate(hru_data%dt_init%dom(domCount))
   allocate(hru_data%mparStruct%dom(domCount), hru_data%indxStruct%dom(domCount),   &
            hru_data%progStruct%dom(domCount), hru_data%diagStruct%dom(domCount),   &
            hru_data%fluxStruct%dom(domCount),                                      &
@@ -209,7 +207,7 @@ subroutine setupHRU(indxGRU, indxHRU, hru_data, err, message)
   ! calling variables
   integer(c_int),intent(in)                :: indxGRU              ! Index of the parent GRU of the HRU
   integer(c_int),intent(in)                :: indxHRU              ! ID to locate correct HRU from netcdf file
-  type(hru_type),intent(inout)             :: hru_data             ! local hru data structure  -- inout: intent(out) would deallocate dt_init%dom
+  type(hru_type),intent(inout)             :: hru_data             ! local hru data structure  -- inout: intent(out) would deallocate its allocatables
   integer(c_int),intent(inout)             :: err
   character(len=256),intent(out)           :: message
 
@@ -295,7 +293,7 @@ subroutine readHRURestart(indxGRU, indxHRU, hru_data, err, message)
   ! Dummy variables
   integer(c_int),intent(in)               :: indxGRU            !  index of GRU in gru_struc
   integer(c_int),intent(in)               :: indxHRU            !  index of HRU in gru_struc
-  type(hru_type),intent(inout)           :: hru_data   ! inout: intent(out) would deallocate the live dt_init%dom allocatable
+  type(hru_type),intent(inout)           :: hru_data   ! inout: intent(out) would deallocate its allocatables
   integer(c_int), intent(out)             :: err
   character(len=256),intent(out)          :: message
   ! local variables
@@ -341,14 +339,6 @@ subroutine readHRURestart(indxGRU, indxHRU, hru_data, err, message)
   ! *** aquifer storage
   ! *****************************************************************************
   ! aquifer storage comes from init_struc, where summa_readRestart applied aquiferIni and the aqEmptyStarted flag
-
-  ! *****************************************************************************
-  ! *** initialize time step length (per domain)
-  ! *****************************************************************************
-  do iDOM = 1, gru_struc(indxGRU)%hruInfo(indxHRU)%domCount
-    hru_data%dt_init%dom(iDOM) = hru_data%progStruct%dom(iDOM)%var(iLookPROG%dt_init)%dat(1) ! seconds
-  end do
-
 end subroutine readHRURestart
 
 ! Set the HRU's relative and absolute tolerances

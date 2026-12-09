@@ -197,7 +197,6 @@ subroutine runPhysics(indxGRU, indxHRU, modelTimeStep, hru_data, &
       ! run the model for a single HRU domain
       call coupled_em(&
                       hruId,                           & ! intent(in):    hruID
-                      hru_data%dt_init%dom(iDOM),       & ! intent(inout): initial time step
                       dt_init_factor,                  & ! intent(in):    used to adjust the timestep length on failure
                       use_computeVegFlux,              & ! intent(inout): flag to indicate if we are computing fluxes over vegetation
                       hru_data%fracJulDay,             & ! intent(in):    fractional julian days since the start of year

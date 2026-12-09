@@ -165,7 +165,6 @@ subroutine setupGRU(iGRU, err, message)
 
      ! run time variables
     computeVegFlux       => init_struc%computeVegFlux      , & ! flag to indicate if we are computing fluxes over vegetation (.false. means veg is buried with snow)
-    dt_init              => init_struc%dt_init             , & ! used to initialize the length of the sub-step for each HRU
     upArea               => init_struc%upArea              , & ! area upslope of each HRU
     
     ! miscellaneous variables
@@ -963,6 +962,7 @@ subroutine runGRU_fortran(indx_gru, modelTimeStep, handle_gru_data, &
           call startGlacDomain( &
               model_decisions(iLookDECISIONS%nrgConserv)%iDecision==enthalpyForm,                   &
               gru_data%hru(dnrHRU)%indxStruct%dom(dnrDOM), gru_data%hru(dnrHRU)%progStruct%dom(dnrDOM), &
+              gru_data%hru(dnrHRU)%diagStruct%dom(dnrDOM)%var(iLookDIAG%scalarSfcMeltPond)%dat(1), &
               gru_data%hru(iHRU)%mparStruct%dom(iDOM),     gru_data%hru(iHRU)%lookupStruct%dom(iDOM),   &
               gru_data%hru(iHRU)%indxStruct%dom(iDOM),     gru_data%hru(iHRU)%progStruct%dom(iDOM),     &
               gru_data%hru(iHRU)%diagStruct%dom(iDOM),     gru_data%hru(iHRU)%fluxStruct%dom(iDOM),     &
@@ -973,6 +973,7 @@ subroutine runGRU_fortran(indx_gru, modelTimeStep, handle_gru_data, &
           call startGlacDomain( &
               model_decisions(iLookDECISIONS%nrgConserv)%iDecision==enthalpyForm,                   &
               gru_data%hru(dnrHRU)%indxStruct%dom(dnrDOM), gru_data%hru(dnrHRU)%progStruct%dom(dnrDOM), &
+              gru_data%hru(dnrHRU)%diagStruct%dom(dnrDOM)%var(iLookDIAG%scalarSfcMeltPond)%dat(1), &
               gru_data%hru(iHRU)%mparStruct%dom(iDOM),     gru_data%hru(iHRU)%lookupStruct%dom(iDOM),   &
               gru_data%hru(iHRU)%indxStruct%dom(iDOM),     gru_data%hru(iHRU)%progStruct%dom(iDOM),     &
               gru_data%hru(iHRU)%diagStruct%dom(iDOM),     gru_data%hru(iHRU)%fluxStruct%dom(iDOM),     &
@@ -1098,7 +1099,7 @@ contains
           A = pr(iLookPROG%DOMarea)%dat(1)
           if(ipass==1) aOld(jH,jD) = max(A, 0._rkind)
           nS = ix(iLookINDEX%nSnow)%dat(1); nL = ix(iLookINDEX%nLake)%dat(1); nO = ix(iLookINDEX%nSoil)%dat(1)
-          sweL = pr(iLookPROG%scalarSWE)%dat(1) + pr(iLookPROG%scalarSfcMeltPond)%dat(1)
+          sweL = pr(iLookPROG%scalarSWE)%dat(1) + gru_data%hru(jH)%diagStruct%dom(jD)%var(iLookDIAG%scalarSfcMeltPond)%dat(1)
           wSoil = 0._rkind
           do k=1,nO
             call soilLayerEnthalpy(model_decisions(iLookDECISIONS%nrgConserv)%iDecision==enthalpyForm, k, gru_data%hru(jH)%mparStruct%dom(jD), &

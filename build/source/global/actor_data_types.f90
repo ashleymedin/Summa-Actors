@@ -177,7 +177,6 @@ module actor_data_types
     integer(c_int)                             :: yearLength                 ! number of days in the current year
     ! Misc Variables
     integer(c_int)                             :: computeVegFlux             ! flag to indicate if we are computing fluxes over vegetation
-    type(dom_d)                                :: dt_init                    ! initial sub-step length for each domain -- dt_init%dom(:)
     real(c_double)                             :: upArea
   end type hru_type
 
